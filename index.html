@@ -1,111 +1,638 @@
-/**
- * Google Apps Script backend for form submissions.
- * Saves name, email, phone to the "Responses" tab of the bound Google Sheet.
- *
- * Setup:
- * 1. Open a Google Sheet > Extensions > Apps Script.
- * 2. Paste this file as Code.gs and save.
- * 3. Deploy > New deployment > Type: Web app
- *    - Execute as: Me
- *    - Who has access: Anyone
- * 4. Copy the Web app URL (ends in /exec).
- */
-
-const SHEET_NAME = "Responses";
-const HEADERS = ["Timestamp", "Name", "Email", "Phone"];
-
-/** Handles GET requests (used by the page's fetch call). */
-function doGet(e) {
-  return handleRequest_(e);
-}
-
-/** Handles POST requests (query params first, then a JSON or form body). */
-function doPost(e) {
-  return handleRequest_(e);
-}
-
-function handleRequest_(e) {
-  const lock = LockService.getScriptLock();
-  try {
-    const data = extractFields_(e);
-    const name = data.name;
-    const email = data.email;
-    const phone = data.phone;
-
-    if (!name && !email && !phone) {
-      return jsonResponse_({ success: false, error: "No fields received" });
-    }
-
-    lock.waitLock(10000);
-    const sheet = getOrCreateSheet_();
-    sheet.appendRow([new Date(), name, email, phone]);
-
-    return jsonResponse_({ success: true });
-  } catch (err) {
-    return jsonResponse_({ success: false, error: String(err) });
-  } finally {
-    try { lock.releaseLock(); } catch (ignore) {}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LogiLedger | Precision Stock & Trade Ledgers for Modern Logistics</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #0f131d;
+    --surface: #171b26;
+    --surface-2: #313540;
+    --border: #424754;
+    --text: #dfe2f1;
+    --muted: #c2c6d6;
+    --accent: #adc6ff;
+    --primary: #4d8eff;
+    --on-primary: #002e6a;
+    --green: #4edea3;
+    --red: #ffb4ab;
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --serif: "Liberation Serif", "Times New Roman", Georgia, serif;
   }
-}
 
-/**
- * Reads name, email, phone from query parameters first,
- * then falls back to postData (JSON body or form-encoded body).
- */
-function extractFields_(e) {
-  const params = (e && e.parameter) ? e.parameter : {};
-  let body = {};
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; scroll-padding-top: 90px; }
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; text-decoration: none; }
+  svg { display: block; flex-shrink: 0; }
 
-  if (e && e.postData && e.postData.contents) {
-    try {
-      body = JSON.parse(e.postData.contents);
-    } catch (jsonErr) {
-      body = {};
-      e.postData.contents.split("&").forEach(function (pair) {
-        const parts = pair.split("=");
-        if (parts.length === 2) {
-          body[decodeURIComponent(parts[0].replace(/\+/g, " "))] =
-            decodeURIComponent(parts[1].replace(/\+/g, " "));
-        }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 13px 24px; border-radius: 4px; border: 0; cursor: pointer;
+    background: var(--primary); color: var(--on-primary);
+    font: 400 16px/24px var(--sans);
+    box-shadow: 0 1px 1px rgba(0,0,0,0.05);
+    transition: filter 0.2s ease;
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:disabled { opacity: 0.7; cursor: not-allowed; }
+  .btn-ghost {
+    background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); padding: 13px 25px; height: 50px;
+  }
+
+  /* Header */
+  .site-header {
+    position: sticky; top: 0; z-index: 50;
+    background: var(--bg); border-bottom: 1px solid var(--border);
+  }
+  .nav {
+    height: 80px; max-width: 1280px; margin: 0 auto; padding: 0 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 24px;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; color: var(--accent); font: 500 20px/28px var(--sans); }
+  .nav-links { display: flex; gap: 32px; }
+  .nav-links a { font: 400 16px/24px var(--sans); color: var(--muted); }
+  .nav-links a.active { color: var(--accent); font-weight: 700; padding-bottom: 6px; border-bottom: 2px solid var(--accent); }
+  .nav-links a:hover { color: var(--text); }
+  .nav .btn { padding: 8px 16px; font-size: 16px; }
+
+  /* Hero */
+  .hero {
+    display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 48px;
+    align-items: center; padding: 40px 24px;
+    max-width: 1280px; margin: 0 auto;
+  }
+  .hero-copy { grid-column: 1 / span 7; display: flex; flex-direction: column; gap: 24px; }
+  .pill {
+    align-self: flex-start;
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 7px 13px;
+    font: 500 12px/16px var(--sans); letter-spacing: 0.6px; color: var(--muted);
+  }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+  .hero h1 { font: 600 24px/32px var(--sans); letter-spacing: -0.6px; color: var(--text); }
+  .hero p.lead { font: 400 18px/28px var(--sans); color: var(--muted); }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 16px; padding-top: 8px; }
+  .hero-actions .btn { padding: 13px 24px; }
+  .hero-actions .btn-ghost { padding: 0 25px; }
+
+  .console {
+    grid-column: 8 / span 5; align-self: center;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 25px; display: flex; flex-direction: column; gap: 16px;
+    box-shadow: 0 1px 1px rgba(0,0,0,0.05);
+  }
+  .tabs { display: flex; gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 13px; }
+  .tab { font: 400 16px/24px var(--sans); color: var(--muted); padding-bottom: 6px; background: none; border: 0; cursor: pointer; }
+  .tab.active { color: var(--accent); font-weight: 700; border-bottom: 2px solid var(--accent); }
+  .tab-content { display: flex; flex-direction: column; gap: 12px; }
+  .record {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px;
+    padding: 13px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .record .id { font: 400 16px/24px var(--serif); color: var(--muted); }
+  .record .place { font: 400 16px/24px var(--sans); color: var(--text); }
+  .chip {
+    font: 500 11px/14px var(--sans); letter-spacing: 0.55px; padding: 5px 11px; border-radius: 12px; white-space: nowrap;
+  }
+  .chip-green { background: rgba(78,222,163,0.1); color: var(--green); border: 1px solid rgba(78,222,163,0.2); }
+  .chip-blue { background: rgba(173,198,255,0.1); color: var(--accent); border: 1px solid rgba(173,198,255,0.2); }
+  .note-dashed {
+    background: var(--bg); border: 1px dashed var(--border); border-radius: 4px;
+    padding: 13px; text-align: center; font: 400 13px/18px var(--sans); color: var(--muted);
+  }
+
+  /* Achievement strip */
+  .stats { background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 49px 0; }
+  .stats-grid { max-width: 1280px; margin: 0 auto; padding: 0 24px; display: grid; grid-template-columns: repeat(4, 1fr); }
+  .stat { padding: 0 25px; }
+  .stat + .stat { border-left: 1px solid var(--border); }
+  .stat:first-child { padding-left: 0; }
+  .stat .big { font: 400 16px/24px var(--sans); color: var(--accent); }
+  .stat .big.green { color: var(--green); }
+  .stat .small { font: 400 16px/24px var(--sans); color: var(--muted); margin-top: 4px; }
+
+  /* Sections */
+  .section { padding: 40px 24px; max-width: 1280px; margin: 0 auto; }
+  .intro {
+    display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 48px; align-items: center;
+  }
+  .intro-copy { grid-column: 1 / span 6; display: flex; flex-direction: column; gap: 24px; }
+  .eyebrow { font: 400 16px/24px var(--sans); color: var(--accent); }
+  .intro-copy h2 { font: 600 24px/32px var(--sans); color: var(--text); letter-spacing: -0.6px; }
+  .intro-copy p { font: 400 16px/24px var(--sans); color: var(--muted); }
+  .bullet { display: flex; gap: 12px; align-items: flex-start; }
+  .bullet .ico { width: 24px; height: 26px; color: var(--accent); padding-top: 2px; }
+  .bullet h4 { font: 400 16px/24px var(--sans); color: var(--text); }
+  .bullet p { font: 400 16px/24px var(--sans); color: var(--muted); }
+
+  .panel {
+    grid-column: 7 / span 6; align-self: center;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 33px; display: flex; flex-direction: column; gap: 24px;
+    box-shadow: 0 1px 1px rgba(0,0,0,0.05);
+  }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 17px; border-bottom: 1px solid var(--border); }
+  .panel-head span:first-child { font: 400 16px/24px var(--sans); color: var(--text); }
+  .panel-row {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px;
+    padding: 17px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .panel-row span:first-child { font: 400 16px/24px var(--sans); color: var(--text); }
+  .chip-solid {
+    background: rgba(173,198,255,0.1); border: 1px solid rgba(173,198,255,0.2);
+    color: var(--accent); font: 500 11px/14px var(--sans); letter-spacing: 0.55px;
+    padding: 4px 8px; border-radius: 2px;
+  }
+  .chip-solid.green { background: rgba(78,222,163,0.1); border-color: rgba(78,222,163,0.2); color: var(--green); }
+  .chip-solid.blue { background: rgba(173,198,255,0.1); border-color: rgba(173,198,255,0.2); color: var(--accent); }
+
+  /* How it works */
+  .how { background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 41px 24px; }
+  .how-inner { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 48px; }
+  .how-head { max-width: 672px; margin: 0 auto; text-align: center; display: flex; flex-direction: column; gap: 12px; }
+  .how-head p { font: 400 16px/24px var(--sans); color: var(--muted); }
+  .how-head h2 { font: 400 16px/24px var(--sans); color: var(--accent); }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+  .card {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 25px; display: flex; flex-direction: column; gap: 16px;
+    box-shadow: 0 1px 1px rgba(0,0,0,0.05);
+  }
+  .card .icon-box { width: 48px; height: 48px; border-radius: 4px; display: flex; align-items: center; justify-content: center; }
+  .card .icon-box.blue { background: rgba(173,198,255,0.1); color: var(--accent); }
+  .card .icon-box.green { background: rgba(78,222,163,0.1); color: var(--green); }
+  .card h3 { font: 400 16px/24px var(--sans); color: var(--text); }
+  .card p { font: 400 16px/24px var(--sans); color: var(--muted); }
+
+  /* Testimonials */
+  .reviews { padding: 40px 24px; max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 48px; }
+  .reviews-head { max-width: 672px; margin: 0 auto; text-align: center; display: flex; flex-direction: column; gap: 12px; }
+  .reviews-head h2 { font: 400 16px/24px var(--sans); color: var(--accent); }
+  .reviews-head p { font: 400 16px/24px var(--sans); color: var(--muted); }
+  .quotes { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+  .quote {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 33px; display: flex; flex-direction: column; justify-content: space-between; gap: 24px;
+    box-shadow: 0 1px 1px rgba(0,0,0,0.05);
+  }
+  .quote blockquote { font: italic 400 16px/24px var(--sans); color: var(--text); padding-bottom: 24px; }
+  .quote .who {
+    border-top: 1px solid var(--border); padding-top: 17px;
+    display: flex; gap: 16px; align-items: center;
+  }
+  .initials {
+    width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    font: 700 16px/24px var(--sans);
+  }
+  .initials.blue { background: rgba(173,198,255,0.2); color: var(--accent); }
+  .initials.green { background: rgba(78,222,163,0.2); color: var(--green); }
+  .who h4 { font: 400 16px/24px var(--sans); color: var(--text); }
+  .who p { font: 400 16px/24px var(--sans); color: var(--muted); }
+
+  /* FAQ */
+  .faq { padding: 41px 24px; border-top: 1px solid var(--border); background: var(--surface); }
+  .faq-inner { max-width: 896px; margin: 0 auto; display: flex; flex-direction: column; gap: 48px; }
+  .faq-head { display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; }
+  .faq-head h2 { font: 400 16px/24px var(--sans); color: var(--accent); }
+  .faq-head p { font: 400 16px/24px var(--sans); color: var(--muted); }
+  .faq-list { display: flex; flex-direction: column; gap: 16px; }
+  .faq-item {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 25px; display: flex; flex-direction: column; gap: 8px;
+    box-shadow: 0 1px 1px rgba(0,0,0,0.05);
+  }
+  .faq-item h3 { font: 400 16px/24px var(--sans); color: var(--text); }
+  .faq-item p { font: 400 16px/24px var(--sans); color: var(--muted); }
+
+  /* Walkthrough form (added section) */
+  .walk { padding: 80px 24px; max-width: 1280px; margin: 0 auto; }
+  .walk-card {
+    max-width: 560px; margin: 0 auto;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 33px; display: flex; flex-direction: column; gap: 20px;
+    box-shadow: 0 1px 1px rgba(0,0,0,0.05);
+  }
+  .walk-card h2 { font: 600 24px/32px var(--sans); color: var(--text); letter-spacing: -0.6px; text-align: center; }
+  .walk-card > p { font: 400 16px/24px var(--sans); color: var(--muted); text-align: center; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font: 500 13px/18px var(--sans); color: var(--muted); }
+  .field input {
+    font: 400 15px/22px var(--sans); color: var(--text);
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px;
+    padding: 12px 14px;
+  }
+  .field input::placeholder { color: #8c909f; }
+  .field input:focus { outline: 2px solid var(--primary); outline-offset: 0; border-color: var(--primary); }
+  .walk-card .btn { width: 100%; }
+  .form-error { color: var(--red); font: 400 13px/18px var(--sans); min-height: 18px; text-align: center; }
+
+  .success-box, .error-box { display: none; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+  .success-box.show, .error-box.show { display: flex; }
+  .success-box .ok {
+    width: 56px; height: 56px; border-radius: 50%; background: rgba(78,222,163,0.12);
+    color: var(--green); display: flex; align-items: center; justify-content: center;
+  }
+  .success-box h3, .error-box h3 { font: 600 20px/28px var(--sans); color: var(--text); }
+  .success-box p, .error-box p { font: 400 14px/22px var(--sans); color: var(--muted); }
+
+  /* Footer */
+  .footer { background: var(--bg); border-top: 1px solid var(--border); }
+  .footer-inner {
+    max-width: 1280px; margin: 0 auto; padding: 40px 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap;
+  }
+  .footer .brand { font-size: 16px; line-height: 24px; }
+  .footer .copy { font: 400 16px/24px var(--sans); color: var(--muted); }
+  .footer-links { display: flex; gap: 24px; flex-wrap: wrap; }
+  .footer-links a { font: 400 16px/24px var(--sans); color: var(--muted); }
+  .footer-links a:hover { color: var(--accent); }
+
+  /* Responsive */
+  @media (max-width: 1024px) {
+    .nav-links { display: none; }
+    .hero-copy, .console { grid-column: 1 / -1; }
+    .intro-copy, .panel { grid-column: 1 / -1; }
+    .stats-grid { grid-template-columns: repeat(2, 1fr); row-gap: 32px; }
+    .stat:nth-child(3) { border-left: none; padding-left: 0; }
+  }
+  @media (max-width: 800px) {
+    .cards, .quotes { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .hero h1 { font-size: 22px; line-height: 30px; }
+    .hero p.lead { font-size: 16px; line-height: 24px; }
+    .intro-copy h2 { font-size: 22px; line-height: 30px; }
+    .stats-grid { grid-template-columns: 1fr; }
+    .stat { padding: 0; border-left: none !important; }
+    .console, .panel { padding: 20px; }
+    .walk-card { padding: 24px; }
+    .footer-inner { flex-direction: column; text-align: center; }
+    .nav { padding: 0 16px; }
+    .nav .btn { padding: 8px 12px; font-size: 14px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ HEADER ============ -->
+<header class="site-header">
+  <nav class="nav">
+    <a href="#top" class="brand">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/></svg>
+      LogiLedger
+    </a>
+    <div class="nav-links">
+      <a href="#top" class="active">Overview</a>
+      <a href="#how">How It Works</a>
+      <a href="#reviews">Reviews</a>
+      <a href="#faq">FAQ</a>
+    </div>
+    <a href="#walkthrough" class="btn">Request a Walkthrough</a>
+  </nav>
+</header>
+
+<main id="top">
+
+<!-- ============ 1. HERO ============ -->
+<section class="hero">
+  <div class="hero-copy">
+    <span class="pill"><span class="dot"></span>Logistics &amp; Trade Record System v4.2</span>
+    <h1>Precision Stock &amp; Trade Ledgers for Modern Logistics</h1>
+    <p class="lead">Eliminate spreadsheet mix-ups with dedicated import/export logs, live stock counts, and secure admin user records.</p>
+    <div class="hero-actions">
+      <a href="#walkthrough" class="btn">Request a Walkthrough</a>
+      <a href="#how" class="btn btn-ghost">See How It Works</a>
+    </div>
+  </div>
+
+  <div class="console">
+    <div class="tabs">
+      <button type="button" class="tab active" data-tab="0">Import / Export Logs</button>
+      <button type="button" class="tab" data-tab="1">Admin User Entry</button>
+    </div>
+    <div class="tab-content" data-panel="0">
+      <div class="record">
+        <div>
+          <div class="id">Shipment #IMP-9021</div>
+          <div class="place">Rotterdam Port Dock B</div>
+        </div>
+        <span class="chip chip-green">Verified Import</span>
+      </div>
+      <div class="record">
+        <div>
+          <div class="id">Shipment #EXP-4412</div>
+          <div class="place">Singapore Hub Express</div>
+        </div>
+        <span class="chip chip-blue">Dispatched</span>
+      </div>
+      <div class="note-dashed">Live telemetry tracking active across 14 ports.</div>
+    </div>
+    <div class="tab-content" data-panel="1" hidden>
+      <div class="note-dashed">Admin user entry records are managed in the secure panel.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2. ACHIEVEMENT STRIP ============ -->
+<section class="stats">
+  <div class="stats-grid">
+    <div class="stat">
+      <div class="big">99.9%</div>
+      <div class="small">Stock Ledger Accuracy Across Daily Movements</div>
+    </div>
+    <div class="stat">
+      <div class="big">2x Faster</div>
+      <div class="small">Import and Export Record Reconciliation</div>
+    </div>
+    <div class="stat">
+      <div class="big green">100%</div>
+      <div class="small">Separated Trade Logs for Clear Audit Trails</div>
+    </div>
+    <div class="stat">
+      <div class="big">&lt; 30 Sec</div>
+      <div class="small">Average Time to Log a New Stock or User Entry</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3. INTRODUCTION ============ -->
+<section class="section">
+  <div class="intro">
+    <div class="intro-copy">
+      <div class="eyebrow">Built to Eradicate Spreadsheet Chaos</div>
+      <h2>Built to Eradicate Spreadsheet Chaos</h2>
+      <p>Scattered spreadsheets and disjointed documents frequently cause critical mix-ups between incoming import shipments, fluctuating stock counts, and sensitive internal user records. LogiLedger introduces a unified operational environment that enforces clean separation while keeping all supply chain data instantly accessible to authorized personnel.</p>
+      <div class="bullet">
+        <svg class="ico" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+        <div>
+          <h4>Zero Cross-Contamination</h4>
+          <p>Imports and exports reside in distinct relational modules, preventing accidental ledger overrides.</p>
+        </div>
+      </div>
+      <div class="bullet">
+        <svg class="ico" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+        <div>
+          <h4>Tamper-Evident User Records</h4>
+          <p>Admin access profiles secure full audit logs capturing every personnel data modification.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <span>Ledger Partitioning Index</span>
+        <span class="chip-solid green">Active Protocol</span>
+      </div>
+      <div class="panel-row">
+        <span>Stock Ledger Module</span>
+        <span class="chip-solid green">Isolated</span>
+      </div>
+      <div class="panel-row">
+        <span>Import / Export Ledger</span>
+        <span class="chip-solid green">Isolated</span>
+      </div>
+      <div class="panel-row">
+        <span>Admin User Database</span>
+        <span class="chip-solid blue">Encrypted</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 4. HOW IT WORKS ============ -->
+<section class="how" id="how">
+  <div class="how-inner">
+    <div class="how-head">
+      <h2>How LogiLedger Works</h2>
+      <p>A streamlined three-step architecture designed specifically for high-velocity trading and logistics operations.</p>
+    </div>
+    <div class="cards">
+      <article class="card">
+        <div class="icon-box blue">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/></svg>
+        </div>
+        <h3>Stock &amp; Inventory Entry</h3>
+        <p>Easily log incoming and outgoing items while maintaining live stock counts across multiple warehouses with absolute precision.</p>
+      </article>
+      <article class="card">
+        <div class="icon-box green">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        </div>
+        <h3>Separate Import &amp; Export Records</h3>
+        <p>Maintain fully dedicated logs for imports and exports to completely avoid shipment mix-ups and customs reconciliation errors.</p>
+      </article>
+      <article class="card">
+        <div class="icon-box blue">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+        </div>
+        <h3>Admin Panel &amp; User Records</h3>
+        <p>Utilize a protected admin form capturing critical operational parameters including Name, Contact Number, Age, and Marital Status.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 5. TESTIMONIALS ============ -->
+<section class="reviews" id="reviews">
+  <div class="reviews-head">
+    <h2>Trusted by Logistics Leaders</h2>
+    <p>Hear how supply chain directors have eliminated reconciliation errors with LogiLedger.</p>
+  </div>
+  <div class="quotes">
+    <article class="quote">
+      <blockquote>"Before LogiLedger, our import and export documentation lived in chaotic spreadsheets that frequently caused customs delays. Now, our inventory records are immaculate, and audits take hours instead of weeks."</blockquote>
+      <div class="who">
+        <div class="initials blue">RN</div>
+        <div>
+          <h4>Raghavendra Nair</h4>
+          <p>Head of Supply Chain at Apex Global</p>
+        </div>
+      </div>
+    </article>
+    <article class="quote">
+      <blockquote>"The administrative user records panel is exceptionally secure yet simple to maintain. Our warehouse managers picked up the workflow in under a day without any operational friction."</blockquote>
+      <div class="who">
+        <div class="initials green">KS</div>
+        <div>
+          <h4>Kavitha Sundaram</h4>
+          <p>Operations Director at Meridian Freight</p>
+        </div>
+      </div>
+    </article>
+  </div>
+</section>
+
+<!-- ============ 6. FAQ ============ -->
+<section class="faq" id="faq">
+  <div class="faq-inner">
+    <div class="faq-head">
+      <h2>Frequently Asked Questions</h2>
+      <p>Everything you need to know about implementing LogiLedger in your trading operations.</p>
+    </div>
+    <div class="faq-list">
+      <div class="faq-item">
+        <h3>1. How does LogiLedger separate import/export records from stock updates?</h3>
+        <p>LogiLedger uses isolated ledger pipelines. Import and export entries are tagged and processed through independent validation checks before reconciling with general stock counts, completely eliminating cross-sheet entry errors.</p>
+      </div>
+      <div class="faq-item">
+        <h3>2. What exact fields are collected in the admin user record panel?</h3>
+        <p>The admin user record panel captures strictly structured personnel profiles consisting of Name, Contact Number, Age, and Marital Status, secured behind role-based access controls.</p>
+      </div>
+      <div class="faq-item">
+        <h3>3. Is the platform intuitive for non-technical warehouse and logistics staff?</h3>
+        <p>Yes. The interface is purposefully built with clean spacing, standard form fields, and tabular data displays designed specifically for rapid onboarding of floor staff and warehouse operators.</p>
+      </div>
+      <div class="faq-item">
+        <h3>4. Can we easily filter, search, and export past audit logs for compliance?</h3>
+        <p>Absolutely. LogiLedger includes robust real-time search filters and one-click export tools formatted for instant regulatory compliance review and reporting.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ WALKTHROUGH FORM (3 fields) ============ -->
+<section class="walk" id="walkthrough">
+  <div class="walk-card" id="formWrap">
+    <h2>Request a Walkthrough</h2>
+    <p>Share your details and our team will schedule a walkthrough of LogiLedger.</p>
+    <form id="walkForm" novalidate>
+      <div class="field" style="margin-bottom:16px;">
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" autocomplete="name" placeholder="Your full name" required />
+      </div>
+      <div class="field" style="margin-bottom:16px;">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="email" placeholder="you@company.com" required />
+      </div>
+      <div class="field" style="margin-bottom:16px;">
+        <label for="phone">Phone</label>
+        <input id="phone" name="phone" type="tel" autocomplete="tel" placeholder="+1 555 123 4567" required />
+      </div>
+      <button type="submit" class="btn" id="submitBtn">Request a Walkthrough</button>
+      <div class="form-error" id="formError" style="margin-top:12px;"></div>
+    </form>
+  </div>
+
+  <div class="walk-card success-box" id="successBox" style="margin-top:0;">
+    <div class="ok">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+    </div>
+    <h3>Request received</h3>
+    <p>Thanks. Our team will be in touch to schedule your walkthrough.</p>
+  </div>
+
+  <div class="walk-card error-box" id="errorBox" style="margin-top:0;">
+    <h3>Something went wrong</h3>
+    <p>We couldn't save your request. Please check your connection and try again.</p>
+    <button type="button" class="btn btn-ghost" id="retryBtn">Try again</button>
+  </div>
+</section>
+
+</main>
+
+<!-- ============ FOOTER ============ -->
+<footer class="footer">
+  <div class="footer-inner">
+    <div class="brand">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/></svg>
+      LogiLedger
+    </div>
+    <div class="copy">© 2025 All rights reserved.</div>
+    <div class="footer-links">
+      <a href="#">Privacy Policy</a>
+      <a href="#">Terms of Service</a>
+      <a href="#">Security</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // Google Apps Script Web App URL (new deployment)
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw3sPPXqtqwQoY6Wh3UpDQN0_CvXiAYsml6LmN9U3qPFNZZsA8UFdTuvKdPPxjK7R8/exec";
+
+  // Tabs in the hero console
+  document.querySelectorAll(".tab").forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      const idx = tab.getAttribute("data-tab");
+      document.querySelectorAll(".tab").forEach(function (t) { t.classList.remove("active"); });
+      tab.classList.add("active");
+      document.querySelectorAll("[data-panel]").forEach(function (p) {
+        p.hidden = p.getAttribute("data-panel") !== idx;
       });
+    });
+  });
+
+  const form = document.getElementById("walkForm");
+  const submitBtn = document.getElementById("submitBtn");
+  const formError = document.getElementById("formError");
+  const formWrap = document.getElementById("formWrap");
+  const successBox = document.getElementById("successBox");
+  const errorBox = document.getElementById("errorBox");
+  const retryBtn = document.getElementById("retryBtn");
+
+  function setLoading(isLoading) {
+    submitBtn.disabled = isLoading;
+    submitBtn.textContent = isLoading ? "Sending…" : "Request a Walkthrough";
+  }
+
+  function showSuccess() {
+    setLoading(false);
+    formWrap.style.display = "none";
+    errorBox.classList.remove("show");
+    successBox.classList.add("show");
+  }
+
+  function showError() {
+    setLoading(false);
+    formWrap.style.display = "none";
+    successBox.classList.remove("show");
+    errorBox.classList.add("show");
+  }
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    formError.textContent = "";
+
+    const name = document.getElementById("name").value.trim();
+    const email = document.getElementById("email").value.trim();
+    const phone = document.getElementById("phone").value.trim();
+
+    if (!name || !email || !phone) {
+      formError.textContent = "Please fill in all three fields.";
+      return;
     }
-  }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      formError.textContent = "Please enter a valid email address.";
+      return;
+    }
 
-  function pick(key) {
-    const value = params[key] !== undefined ? params[key] : body[key];
-    return String(value || "").trim();
-  }
+    setLoading(true);
 
-  return {
-    name: pick("name"),
-    email: pick("email"),
-    phone: pick("phone")
-  };
-}
+    const url = SCRIPT_URL + "?" + new URLSearchParams({ name: name, email: email, phone: phone });
 
-/** Returns the "Responses" sheet, creating it with bold headers if missing. */
-function getOrCreateSheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let sheet = ss.getSheetByName(SHEET_NAME);
+    fetch(url, { method: "GET", mode: "no-cors" })
+      .then(() => showSuccess())
+      .catch(() => showError());
+  });
 
-  if (!sheet) {
-    sheet = ss.insertSheet(SHEET_NAME);
-  }
+  retryBtn.addEventListener("click", function () {
+    errorBox.classList.remove("show");
+    formWrap.style.display = "";
+  });
+</script>
 
-  if (sheet.getLastRow() === 0) {
-    sheet
-      .getRange(1, 1, 1, HEADERS.length)
-      .setValues([HEADERS])
-      .setFontWeight("bold");
-    sheet.setFrozenRows(1);
-  }
-
-  return sheet;
-}
-
-/** Returns a JSON response: {success: true} or {success: false, ...}. */
-function jsonResponse_(obj) {
-  return ContentService
-    .createTextOutput(JSON.stringify(obj))
-    .setMimeType(ContentService.MimeType.JSON);
-}
+</body>
+</html>
